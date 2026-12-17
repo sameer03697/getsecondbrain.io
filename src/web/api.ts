@@ -98,7 +98,7 @@ export const setWorkspace = (id: string) => {
   workspaceId = id;
 };
 
-async function request<T>(path: string, init: RequestInit = {}, allow: number[] = []): Promise<T> {
+async function responseFor(path: string, init: RequestInit = {}, allow: number[] = []): Promise<Response> {
   const headers = new Headers(init.headers);
   if (workspaceId) headers.set("x-workspace", workspaceId);
   if (init.body) headers.set("content-type", "application/json");
@@ -107,7 +107,11 @@ async function request<T>(path: string, init: RequestInit = {}, allow: number[] 
     const body = (await response.json().catch(() => ({}))) as { error?: string } & Record<string, unknown>;
     throw new ApiError(response.status, body.error ?? `Request failed (${response.status})`, body);
   }
-  return (await response.json()) as T;
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit, allow?: number[]): Promise<T> {
+  return (await (await responseFor(path, init, allow)).json()) as T;
 }
 
 const send = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
@@ -118,6 +122,7 @@ export const api = {
   renameWorkspace: (name: string) => request<Workspace>("/api/workspace", send("PATCH", { name })),
   deleteWorkspace: (confirm: string) => request<{ ok: true }>("/api/workspace", send("DELETE", { confirm })),
   usage: () => request<Usage>("/api/usage"),
+  exportArchive: () => responseFor("/api/export"),
   deleteAccount: (confirm: string) => request<{ ok: true }>("/api/account", send("DELETE", { confirm })),
   deletedWorkspaces: () => request<{ workspaces: DeletedWorkspace[] }>("/api/workspaces/deleted"),
   restoreWorkspace: (id: string) => request<{ ok: true }>("/api/workspaces/restore", send("POST", { id })),
