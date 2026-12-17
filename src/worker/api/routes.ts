@@ -154,6 +154,9 @@ export async function handleApi(request: Request, env: Env, user: User, principa
         return (await restoreWorkspace(env.DB, user.id, text(body.id, "id"))) ? json({ ok: true }) : fail(404, "No deleted workspace to restore");
       }
 
+      case "GET /api/export":
+        return await workspace.exportArchive();
+
       case "GET /api/stats":
         return json(await workspace.stats());
 

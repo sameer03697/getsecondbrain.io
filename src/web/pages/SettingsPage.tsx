@@ -28,6 +28,7 @@ export function SettingsPage({
       <DeleteWorkspace key={`delete-${workspace.id}`} name={workspace.name} only={only} onDeleted={onDeleted} />
       <RecentlyDeleted onRestored={onRestored} />
       <WorkspaceUsage key={`usage-${workspace.id}`} />
+      <ExportWorkspace key={`export-${workspace.id}`} />
 
       <section className="pg-section" aria-labelledby="account-title">
         <h2 id="account-title">Account</h2>
@@ -45,6 +46,44 @@ export function SettingsPage({
       </section>
       <DeleteAccount email={me.user.email} />
     </main>
+  );
+}
+
+function ExportWorkspace() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await api.exportArchive();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `second-brain-${new Date().toISOString().slice(0, 10)}.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      setError(problem(cause, "Could not export the workspace. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="pg-section" aria-labelledby="export-title">
+      <h2 id="export-title">Export workspace</h2>
+      <div className="settings-card settings-form">
+        <p>Download Markdown files for current notes, skills, trash, and retained revisions.</p>
+        <div className="settings-actions">
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button type="button" className="primary" disabled={busy} onClick={() => void download()}>
+            {busy ? "Preparing download…" : "Download ZIP"}
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

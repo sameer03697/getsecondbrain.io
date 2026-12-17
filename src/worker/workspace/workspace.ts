@@ -7,6 +7,7 @@ import { sourcesKey } from "../sources/crypto";
 import type { Tokens } from "../sources/granolaClient";
 import { connectGranola, disconnectGranola, type SourceStatus, sourceStatuses, syncGranola, type SyncResult } from "../sources/granolaSync";
 import { DEFAULT_LIMITS, type LimitName, type Limits, MAX_REVISIONS, type Usage } from "./limits";
+import { zipFiles } from "./archive";
 import { MIGRATIONS } from "./schema";
 import type {
   Actor,
@@ -154,6 +155,35 @@ export class Workspace extends DurableObject<Env> {
       )
       .toArray()
       .map((row) => ({ rev: row.rev, body: row.body, actor: JSON.parse(row.actor) as Actor, at: row.at }));
+  }
+
+  /** An export contains note content only. Account, connection, and source credentials never leave storage. */
+  exportArchive(): Response {
+    const date = new Date().toISOString().slice(0, 10);
+    return new Response(zipFiles(this.exportFiles()), {
+      headers: {
+        "cache-control": "no-store",
+        "content-disposition": `attachment; filename="second-brain-${date}.zip"`,
+        "content-type": "application/zip",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+
+  private *exportFiles(): Generator<{ path: string; body: string }> {
+    // Read current notes and history through one cursor so the archive uses one database view.
+    const files = this.sql.exec<{ id: string; path: string; body: string; deleted_at: number | null; revision: number | null }>(
+      `SELECT id, path, body, deleted_at, NULL AS revision FROM notes
+       UNION ALL
+       SELECT n.id, n.path, r.body, n.deleted_at, r.rev FROM note_revisions r JOIN notes n ON n.rowid = r.note`,
+    );
+    for (const file of files) {
+      // Escape backslashes since some ZIP readers interpret them as directory separators.
+      const path = file.path.replace(/[%\\]/g, (character) => (character === "%" ? "%25" : "%5C"));
+      const notesFolder = file.deleted_at === null ? "notes" : `trash/${file.id}`;
+      const folder = file.revision === null ? notesFolder : `revisions/${file.id}/${file.revision}`;
+      yield { path: `${folder}/${path}.md`, body: file.body };
+    }
   }
 
   /** Notes that link to this one. */
